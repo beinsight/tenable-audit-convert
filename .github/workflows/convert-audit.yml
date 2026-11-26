@@ -7,6 +7,8 @@ on:
       - 'audit_convert.py'
       - 'bash/*.sh'
       - 'bash_to_audit.py'
+      - 'error_bash/*.sh'
+      - 'error_powershell/*.ps1'
       - '.github/workflows/convert-audit.yml'
   workflow_dispatch:
 
@@ -36,6 +38,14 @@ jobs:
               - 'bash/*.sh'
               - 'bash_to_audit.py'
               - '.github/workflows/convert-audit.yml'
+            error_powershell:
+              - 'error_powershell/*.ps1'
+              - 'audit_convert.py'
+              - '.github/workflows/convert-audit.yml'
+            error_bash:
+              - 'error_bash/*.sh'
+              - 'bash_to_audit.py'
+              - '.github/workflows/convert-audit.yml'
 
       - uses: actions/setup-python@v5
         with:
@@ -53,11 +63,23 @@ jobs:
           python bash_to_audit.py -n "bash"
           grep -c "<custom_item>" audits/bash.audit
 
+      - name: Convert error PowerShell scripts
+        if: github.event_name == 'workflow_dispatch' || steps.changes.outputs.error_powershell == 'true'
+        run: |
+          python audit_convert.py -n "error_powershell" -d error_powershell
+          grep -c "<custom_item>" audits/error_powershell.audit
+
+      - name: Convert error bash scripts
+        if: github.event_name == 'workflow_dispatch' || steps.changes.outputs.error_bash == 'true'
+        run: |
+          python bash_to_audit.py -n "error_bash" -d error_bash
+          grep -c "<custom_item>" audits/error_bash.audit
+
       - name: Commit audit files to the repo
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          for f in audits/powershell.audit audits/bash.audit; do
+          for f in audits/powershell.audit audits/bash.audit audits/error_powershell.audit audits/error_bash.audit; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then
