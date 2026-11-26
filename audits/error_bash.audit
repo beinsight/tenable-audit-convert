@@ -1,0 +1,63 @@
+<check_type:"Unix">
+
+# ============================================================
+# CHECK 1: bash1.sh  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type          : CMD_EXEC
+  description   : "[INFO] bash1"
+  cmd           : "echo IyEvYmluL2Jhc2gKZmk= | base64 -d | bash"
+  expect        : ".*"
+  timeout       : "300"
+  dont_echo_cmd : YES
+</custom_item>
+
+# ============================================================
+# CHECK 2: bash2.sh  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type          : CMD_EXEC
+  description   : "[INFO] bash2"
+  cmd           : "echo IyEvYmluL2Jhc2gKbHNzaQ== | base64 -d | bash"
+  expect        : ".*"
+  timeout       : "300"
+  dont_echo_cmd : YES
+</custom_item>
+
+# ============================================================
+# CHECK 3: bash3.sh  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type          : CMD_EXEC
+  description   : "[INFO] bash3"
+  cmd           : "echo IyEvYmluL2Jhc2gKY2F0 | base64 -d | bash"
+  expect        : ".*"
+  timeout       : "300"
+  dont_echo_cmd : YES
+</custom_item>
+
+# ============================================================
+# CHECK 4: bash4.sh  [EVALUATION]
+# ============================================================
+<custom_item>
+  type          : CMD_EXEC
+  description   : "bash4"
+  cmd           : "echo IyEvYmluL2Jhc2gKZWNobyAtZSAiQ2hlY2sgU3RhdHVzOiBOb24tQ29tcGxpYW50LiBNY0FmZWUgZGF0YWJhc2VzIGFyZSBvbGRlciIKbGxkcwpleGl0ICIke1hDQ0RGX1JFU1VMVF9GQUlMOi0xMDJ9Ig== | base64 -d | bash"
+  expect        : "Check status ?: ?Compliant"
+  timeout       : "300"
+  dont_echo_cmd : YES
+</custom_item>
+
+# ============================================================
+# CHECK 5: bash5.sh  [EVALUATION]
+# ============================================================
+<custom_item>
+  type          : CMD_EXEC
+  description   : "bash5"
+  cmd           : "echo IyEvYmluL2Jhc2gKZWNobyAtZSAiQ2hlY2sgU3RhdHVzOiBOb24tQ29tcGxpYW50LiBNY0FmZWUgZGF0YWJhc2VzIGFyZSBvbGRlciIKbGxkcwpjYXQKZXhpdCAiJHtYQ0NERl9SRVNVTFRfRkFJTDotMTAyfSIK | base64 -d | bash"
+  expect        : "Check status ?: ?Compliant"
+  timeout       : "300"
+  dont_echo_cmd : YES
+</custom_item>
+
+</check_type>

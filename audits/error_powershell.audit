@@ -1,0 +1,69 @@
+<check_type:"Windows" version:"2">
+<group_policy:"error_powershell">
+
+# ============================================================
+# CHECK 1: powershell1.ps1  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type: AUDIT_POWERSHELL
+  description: "powershell1"
+  value_type: POLICY_TEXT
+  value_data: ""
+  powershell_args: 'bABsAHMA'
+  ps_encoded_args: YES
+  only_show_cmd_output: YES
+</custom_item>
+
+# ============================================================
+# CHECK 2: powershell2.ps1  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type: AUDIT_POWERSHELL
+  description: "powershell2"
+  value_type: POLICY_TEXT
+  value_data: ""
+  powershell_args: 'VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAiAFQAbwB0AG8AIgAKAHQAcgB5ACAAewB7AAoA'
+  ps_encoded_args: YES
+  only_show_cmd_output: YES
+</custom_item>
+
+# ============================================================
+# CHECK 3: powershell3.ps1  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type: AUDIT_POWERSHELL
+  description: "powershell3"
+  value_type: POLICY_TEXT
+  value_data: ""
+  powershell_args: 'VwByAGkAdABlAC0AVwBhAHIAbgBpAG4AZwAgACIATABpAG4AZQAgADQAIgAKACAA'
+  ps_encoded_args: YES
+  only_show_cmd_output: YES
+</custom_item>
+
+# ============================================================
+# CHECK 4: powershell4.ps1  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type: AUDIT_POWERSHELL
+  description: "powershell4"
+  value_type: POLICY_TEXT
+  value_data: ""
+  powershell_args: 'bgBvAHMAdQBjAGgAIAAtAGwACgBXAHIAaQB0AGUALQBPAHUAdABwAHUAdAAgACIAVABvAHQAbwAiAAoAVwByAGkAdABlAC0AVwBhAHIAbgBpAG4AZwAgACIATABpAG4AZQAgADQAIgA='
+  ps_encoded_args: YES
+  only_show_cmd_output: YES
+</custom_item>
+
+# ============================================================
+# CHECK 5: powershell5.ps1  [INFORMATIONAL]
+# ============================================================
+<custom_item>
+  type: AUDIT_POWERSHELL
+  description: "powershell5"
+  value_type: POLICY_TEXT
+  value_data: ""
+  powershell_args: 'bgBvAHMAdQBjAGgAIAAtAGwACgBXAHIAaQB0AGUALQBPAHUAdABwAHUAdAAgACIAVABvAHQAbwAiAAoAVwByAGkAdABlAC0AVwBhAHIAbgBpAG4AZwAgACIATABpAG4AZQAgADQAIgAKAFIAZQBhAGQALQBIAG8AcwB0AAoA'
+  ps_encoded_args: YES
+  only_show_cmd_output: YES
+</custom_item>
+</group_policy>
+</check_type>
