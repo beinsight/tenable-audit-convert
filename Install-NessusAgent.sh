@@ -10,7 +10,7 @@
 #     -e, --env     INT | VAL | PROD   (default: PROD)
 #     -z, --zone    DMZ | DCF          (required)
 #     -r, --rhel    Red Hat major version: 7, 8, 9 or above (9 and above use the "es9" package).
-#                   If omitted, it is detected from /etc/os-release.
+#                   If omitted, defaults to the latest version (9 -> "es9" package).
 #     -h, --help    Show this help
 #
 # EXAMPLES
@@ -116,6 +116,8 @@ usage() {
 # ---------------------------------------------------------------------------
 ENVIRONMENT="PROD"
 NETWORK_ZONE=""
+# Latest supported Red Hat major version; used when -r is not provided
+LATEST_RHEL_VERSION=9
 RHEL_VERSION=""
 positional=()
 
@@ -144,7 +146,7 @@ ENVIRONMENT="${ENVIRONMENT^^}"
 NETWORK_ZONE="${NETWORK_ZONE^^}"
 
 log INFO "===== Nessus Agent deployment started on $(hostname) ====="
-log INFO "Parameters: ENV=$ENVIRONMENT, NetworkZone=${NETWORK_ZONE:-<none>}, RhelVersion=${RHEL_VERSION:-<auto-detect>}"
+log INFO "Parameters: ENV=$ENVIRONMENT, NetworkZone=${NETWORK_ZONE:-<none>}, RhelVersion=${RHEL_VERSION:-<default: latest ($LATEST_RHEL_VERSION)>}"
 
 case "$ENVIRONMENT" in
     INT|VAL|PROD) ;;
@@ -171,12 +173,8 @@ if [[ -r /etc/os-release ]]; then
 fi
 
 if [[ -z "$RHEL_VERSION" ]]; then
-    if [[ -n "$detected_version" ]]; then
-        RHEL_VERSION="$detected_version"
-        log INFO "Red Hat version not provided; detected major version $RHEL_VERSION from /etc/os-release."
-    else
-        exit_script 1 "Red Hat version (-r 7|8|9) not provided and could not be detected."
-    fi
+    RHEL_VERSION="$LATEST_RHEL_VERSION"
+    log INFO "Red Hat version not provided; defaulting to the latest version ($RHEL_VERSION)."
 fi
 
 RHEL_VERSION="${RHEL_VERSION%%.*}"   # accept "8.9" as "8"
