@@ -10,7 +10,7 @@
 #     -e, --env     INT | VAL | PROD   (default: PROD)
 #     -z, --zone    DMZ | DCF          (required)
 #     -r, --rhel    Red Hat major version: 7, 8, 9 or above (9 and above use the "es9" package).
-#                   If omitted, defaults to the latest version (9 -> "es9" package).
+#                   If omitted, it is detected automatically from /etc/os-release.
 #     -h, --help    Show this help
 #
 # EXAMPLES
@@ -116,7 +116,7 @@ usage() {
 # ---------------------------------------------------------------------------
 ENVIRONMENT="PROD"
 NETWORK_ZONE=""
-# Latest supported Red Hat major version; used when -r is not provided
+# Fallback Red Hat major version, used only if -r is omitted AND detection fails
 LATEST_RHEL_VERSION=9
 RHEL_VERSION=""
 positional=()
@@ -146,7 +146,7 @@ ENVIRONMENT="${ENVIRONMENT^^}"
 NETWORK_ZONE="${NETWORK_ZONE^^}"
 
 log INFO "===== Nessus Agent deployment started on $(hostname) ====="
-log INFO "Parameters: ENV=$ENVIRONMENT, NetworkZone=${NETWORK_ZONE:-<none>}, RhelVersion=${RHEL_VERSION:-<default: latest ($LATEST_RHEL_VERSION)>}"
+log INFO "Parameters: ENV=$ENVIRONMENT, NetworkZone=${NETWORK_ZONE:-<none>}, RhelVersion=${RHEL_VERSION:-<auto-detect>}"
 
 case "$ENVIRONMENT" in
     INT|VAL|PROD) ;;
@@ -165,16 +165,27 @@ esac
 # ---------------------------------------------------------------------------
 # 1. Resolve Red Hat version -> package flavour (es7 / es8 / es9)
 # ---------------------------------------------------------------------------
+# Detect the OS major version (RHEL, CentOS, Rocky, AlmaLinux, Oracle Linux...)
 detected_version=""
 if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
-    detected_version="$(. /etc/os-release; echo "${VERSION_ID:-}")"
-    detected_version="${detected_version%%.*}"
+    os_info="$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}|${VERSION_ID:-}")"
+    if [[ "${os_info%%|*}" =~ (rhel|centos|fedora|rocky|almalinux|ol) ]]; then
+        detected_version="${os_info##*|}"
+        detected_version="${detected_version%%.*}"
+    else
+        log WARN "This host does not look like a Red Hat family OS (${os_info%%|*}); version detection skipped."
+    fi
 fi
 
 if [[ -z "$RHEL_VERSION" ]]; then
-    RHEL_VERSION="$LATEST_RHEL_VERSION"
-    log INFO "Red Hat version not provided; defaulting to the latest version ($RHEL_VERSION)."
+    if [[ "$detected_version" =~ ^[0-9]+$ ]]; then
+        RHEL_VERSION="$detected_version"
+        log INFO "Red Hat version not provided; detected major version $RHEL_VERSION from /etc/os-release."
+    else
+        RHEL_VERSION="$LATEST_RHEL_VERSION"
+        log WARN "Red Hat version not provided and could not be detected; falling back to the latest version ($RHEL_VERSION)."
+    fi
 fi
 
 RHEL_VERSION="${RHEL_VERSION%%.*}"   # accept "8.9" as "8"
