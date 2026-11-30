@@ -28,7 +28,7 @@
 #       0 = success (installed / already installed)
 #       1 = configuration or prerequisite error (bad parameters, RPM missing, not root)
 #       2 = installation failed
-#       3 = linking failed
+#       3 = linking failed (command error, or the agent still shows as not linked afterwards)
 #       4 = unexpected error
 
 set -u
@@ -201,7 +201,7 @@ else
 fi
 
 if [[ -n "$detected_version" && "$detected_version" != "$RHEL_VERSION" ]]; then
-    log WARN "Requested Red Hat version ($RHEL_VERSION) differs from the version detected on this host ($detected_version)."
+    log WARN "Red Hat version given with -r ($RHEL_VERSION) differs from the version detected on this host ($detected_version)."
 fi
 log INFO "Red Hat version $RHEL_VERSION -> package flavour '$PKG_TAG'."
 
@@ -254,73 +254,106 @@ log INFO "Target agent version: $target_version"
 # ---------------------------------------------------------------------------
 # 4. Installation check
 # ---------------------------------------------------------------------------
+already_installed=0
 if installed_version="$(rpm -q --queryformat '%{VERSION}' "$PACKAGE_NAME" 2>/dev/null)"; then
+    already_installed=1
     if [[ "$installed_version" == "$target_version"* ]]; then
-        # Agent already installed with good version: end of script
-        exit_script 0 "Nessus Agent $installed_version is already installed (expected $target_version). Nothing to do."
+        log INFO "Nessus Agent $installed_version is already installed (expected $target_version). Installation skipped."
     else
-        # Agent already installed without good version: warning message
-        log WARN "Nessus Agent is already installed but version is $installed_version (expected $target_version). No action taken."
-        log INFO "Script finished with exit code 0."
-        exit 0
+        log WARN "Nessus Agent is already installed but version is $installed_version (expected $target_version). Installation skipped (no upgrade)."
     fi
+    log INFO "The service and the link status will still be verified."
+else
+    log INFO "Nessus Agent is not installed. Installation required."
 fi
-
-# Agent not installed: installation needs to be done
-log INFO "Nessus Agent is not installed. Installation required."
 
 # Network connectivity test (non-blocking)
 log INFO "Checking connectivity to $srv on port $port..."
 if timeout 5 bash -c "exec 3<>/dev/tcp/$srv/$port" 2>/dev/null; then
     log INFO "Connectivity to $srv:$port OK."
 else
-    log WARN "Cannot reach $srv on port $port. Proceeding with installation anyway."
+    log WARN "Cannot reach $srv on port $port. Linking will probably fail."
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Installation
+# 5. Installation (skipped when the agent is already installed)
 # ---------------------------------------------------------------------------
-log INFO "Installing Nessus Agent $target_version from $rpm_path ..."
-rpm_output="$(rpm -ivh "$rpm_path" 2>&1)" && rpm_exit=0 || rpm_exit=$?
-printf '%s\n' "$rpm_output" > "$RPM_LOG_FILE"
-log INFO "rpm exited with code $rpm_exit."
+if [[ $already_installed -eq 0 ]]; then
+    log INFO "Installing Nessus Agent $target_version from $rpm_path ..."
+    rpm_output="$(rpm -ivh "$rpm_path" 2>&1)" && rpm_exit=0 || rpm_exit=$?
+    printf '%s\n' "$rpm_output" > "$RPM_LOG_FILE"
+    log INFO "rpm exited with code $rpm_exit."
 
-if [[ $rpm_exit -ne 0 ]]; then
-    # Error capture: write installer error code and the tail of the rpm output
-    log ERROR "Installer error code: $rpm_exit"
-    log ERROR "Last rpm output lines:"
-    while IFS= read -r l; do echo "    | $l" >> "$LOG_FILE"; done < <(tail -n 20 "$RPM_LOG_FILE")
-    exit_script 2 "Installation FAILED. rpm exit code: $rpm_exit."
+    if [[ $rpm_exit -ne 0 ]]; then
+        # Error capture: write installer error code and the tail of the rpm output
+        log ERROR "Installer error code: $rpm_exit"
+        log ERROR "Last rpm output lines:"
+        while IFS= read -r l; do echo "    | $l" >> "$LOG_FILE"; done < <(tail -n 20 "$RPM_LOG_FILE")
+        exit_script 2 "Installation FAILED. rpm exit code: $rpm_exit."
+    fi
 fi
 
 # Service start & verification (the RPM does not start the service by itself)
-systemctl enable --now "$SERVICE_NAME" >> "$RPM_LOG_FILE" 2>&1 || log WARN "systemctl enable --now $SERVICE_NAME returned an error."
-sleep 5
+if [[ "$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || true)" != "active" ]]; then
+    log INFO "Service '$SERVICE_NAME' is not running. Starting it..."
+    systemctl enable --now "$SERVICE_NAME" >> "$LOG_FILE" 2>&1 || log WARN "systemctl enable --now $SERVICE_NAME returned an error."
+    sleep 5
+fi
 service_state="$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || true)"
 if [[ "$service_state" != "active" ]]; then
-    exit_script 2 "Installation FAILED. Service '$SERVICE_NAME' state: ${service_state:-not found}."
+    exit_script 2 "Service '$SERVICE_NAME' state: ${service_state:-not found}."
 fi
 log INFO "Service '$SERVICE_NAME' is running."
 
 if [[ ! -x "$NESSUSCLI" ]]; then
-    exit_script 2 "Installation FAILED. nessuscli not found at $NESSUSCLI."
+    exit_script 2 "nessuscli not found at $NESSUSCLI."
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Link status verification
+# 6. Link status verification and linking
 # ---------------------------------------------------------------------------
-log INFO "Querying agent link status (nessuscli agent status)..."
-invoke_nessuscli agent status
+# Queries the agent status; returns 0 only if the agent is really linked to a manager.
+# ("Not linked to a manager" and "Linked to: None" both mean NOT linked.)
+agent_is_linked() {
+    invoke_nessuscli agent status
+    if grep -qi "not linked" <<< "$CLI_OUT"; then return 1; fi
+    if grep -Eqi 'Linked to:[[:space:]]*None' <<< "$CLI_OUT"; then return 1; fi
+    grep -Eqi 'Link status:[[:space:]]*Connected|Linked to:[[:space:]]*[^[:space:]]' <<< "$CLI_OUT"
+}
 
-if ! grep -qi "Not linked" <<< "$CLI_OUT" && grep -Eqi 'Link status:[[:space:]]*Connected|Linked to:[[:space:]]*[^[:space:]]' <<< "$CLI_OUT"; then
+# The agent registers in the manager under this name: the server's own hostname
+AGENT_NAME="$(hostname 2>/dev/null || true)"
+if [[ -z "$AGENT_NAME" ]]; then
+    AGENT_NAME="$(hostname -f 2>/dev/null || true)"
+fi
+if [[ -z "$AGENT_NAME" ]]; then
+    exit_script 1 "Cannot determine the server hostname; the agent name for the manager would be undefined."
+fi
+
+LINK_VERIFY_ATTEMPTS=6
+LINK_VERIFY_INTERVAL=5
+
+log INFO "Querying agent link status (nessuscli agent status)..."
+if agent_is_linked; then
     log INFO "Agent is already Linked/Connected. Skipping linking to avoid duplicate assets / Agent ID reset."
 else
-    log INFO "Agent is not linked. Linking to $srv:$port (group(s): $grp)..."
-    invoke_nessuscli agent link "--key=$key" "--host=$srv" "--port=$port" "--groups=$grp" "--offline-install"
+    log INFO "Agent is not linked. Linking to $srv:$port as '$AGENT_NAME' (group(s): $grp)..."
+    invoke_nessuscli agent link "--key=$key" "--host=$srv" "--port=$port" "--groups=$grp" "--name=$AGENT_NAME"
     if [[ $CLI_EXIT -ne 0 ]]; then
         exit_script 3 "Linking FAILED (nessuscli exit code $CLI_EXIT). Output: $CLI_OUT"
     fi
-    log INFO "Agent linked successfully."
+
+    # Do not trust the exit code alone: confirm that the agent really shows as linked
+    linked=0
+    for ((attempt = 1; attempt <= LINK_VERIFY_ATTEMPTS; attempt++)); do
+        sleep "$LINK_VERIFY_INTERVAL"
+        if agent_is_linked; then linked=1; break; fi
+        log INFO "Not linked yet (check $attempt/$LINK_VERIFY_ATTEMPTS)..."
+    done
+    if [[ $linked -ne 1 ]]; then
+        exit_script 3 "Link command succeeded but the agent still shows as NOT linked. Check the key, the group names, the network/proxy and /opt/nessus_agent/var/nessus/logs/nessusd.messages. Status output: $CLI_OUT"
+    fi
+    log INFO "Agent linked successfully (verified with nessuscli agent status)."
 fi
 
 # ---------------------------------------------------------------------------
@@ -331,4 +364,7 @@ for setting in "process_priority=low" "plugin_load_performance_mode=low" "scan_p
     if [[ $CLI_EXIT -ne 0 ]]; then log WARN "Could not apply setting '$setting'."; fi
 done
 
-exit_script 0 "Successfully installed Nessus Agent v$target_version ($PKG_TAG) on $env_label. Group(s): $grp."
+if [[ $already_installed -eq 1 ]]; then
+    exit_script 0 "Nessus Agent $installed_version was already installed; service and link verified on $env_label."
+fi
+exit_script 0 "Successfully installed Nessus Agent v$target_version ($PKG_TAG) on $env_label as '$AGENT_NAME'. Group(s): $grp."
