@@ -9,7 +9,7 @@
 #
 #     -e, --env     INT | VAL | PROD   (default: PROD)
 #     -z, --zone    DMZ | DCF          (required)
-#     -r, --rhel    Red Hat major version: 7, 8, 9 or above (9 and above use the "es9" package).
+#     -r, --rhel    Red Hat major version: 7, 8, 9 or above (9 and above use the "el9" package).
 #                   If omitted, it is detected automatically from /etc/os-release.
 #     -h, --help    Show this help
 #
@@ -19,7 +19,8 @@
 #
 # NOTES
 #     The RPM must be in the same folder as this script and named:
-#         NessusAgent-<version>-es<7|8|9>.<arch>.rpm      (e.g. NessusAgent-11.1.0-es8.x86_64.rpm)
+#         NessusAgent-<version>-el<7|8|9>.<arch>.rpm      (e.g. NessusAgent-11.2.4-el8.x86_64.rpm)
+#     The older "-es<7|8|9>" naming is also accepted.
 #     If several versions exist for the selected Red Hat version, the highest one is used.
 #     Must be run as root.
 #
@@ -108,7 +109,7 @@ on_unhandled_error() {
 trap 'on_unhandled_error $LINENO $?' ERR
 
 usage() {
-    sed -n '3,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # ---------------------------------------------------------------------------
@@ -163,7 +164,7 @@ case "$NETWORK_ZONE" in
 esac
 
 # ---------------------------------------------------------------------------
-# 1. Resolve Red Hat version -> package flavour (es7 / es8 / es9)
+# 1. Resolve Red Hat version -> package flavour (el7 / el8 / el9)
 # ---------------------------------------------------------------------------
 # Detect the OS major version (RHEL, CentOS, Rocky, AlmaLinux, Oracle Linux...)
 detected_version=""
@@ -194,15 +195,15 @@ if ! [[ "$RHEL_VERSION" =~ ^[0-9]+$ ]] || (( RHEL_VERSION < 7 )); then
 fi
 
 if (( RHEL_VERSION >= 9 )); then
-    ES_TAG="es9"      # 9 and above share the same package
+    PKG_TAG="el9"      # 9 and above share the same package
 else
-    ES_TAG="es${RHEL_VERSION}"
+    PKG_TAG="el${RHEL_VERSION}"
 fi
 
 if [[ -n "$detected_version" && "$detected_version" != "$RHEL_VERSION" ]]; then
     log WARN "Requested Red Hat version ($RHEL_VERSION) differs from the version detected on this host ($detected_version)."
 fi
-log INFO "Red Hat version $RHEL_VERSION -> package flavour '$ES_TAG'."
+log INFO "Red Hat version $RHEL_VERSION -> package flavour '$PKG_TAG'."
 
 # ---------------------------------------------------------------------------
 # 2. Resolve environment settings
@@ -229,11 +230,12 @@ log INFO "Target: $env_label -> $srv:$port, group(s): $grp"
 # ---------------------------------------------------------------------------
 arch="$(uname -m)"
 mapfile -t rpm_candidates < <(
-    find "$SCRIPT_DIR" -maxdepth 1 -type f -name "NessusAgent-*-${ES_TAG}.${arch}.rpm" -printf '%f\n' | sort -V
+    find "$SCRIPT_DIR" -maxdepth 1 -type f -regextype posix-extended \
+         -regex ".*/NessusAgent-.*-(el|es)${PKG_TAG#el}\.${arch}\.rpm" -printf '%f\n' | sort -V
 )
 
 if [[ ${#rpm_candidates[@]} -eq 0 ]]; then
-    exit_script 1 "No installer matching 'NessusAgent-*-${ES_TAG}.${arch}.rpm' found in $SCRIPT_DIR. Installation aborted."
+    exit_script 1 "No installer matching 'NessusAgent-*-el${PKG_TAG#el}.${arch}.rpm' (or '-es${PKG_TAG#el}') found in $SCRIPT_DIR. Installation aborted."
 fi
 
 rpm_file_name="${rpm_candidates[-1]}"        # highest version
@@ -329,4 +331,4 @@ for setting in "process_priority=low" "plugin_load_performance_mode=low" "scan_p
     if [[ $CLI_EXIT -ne 0 ]]; then log WARN "Could not apply setting '$setting'."; fi
 done
 
-exit_script 0 "Successfully installed Nessus Agent v$target_version ($ES_TAG) on $env_label. Group(s): $grp."
+exit_script 0 "Successfully installed Nessus Agent v$target_version ($PKG_TAG) on $env_label. Group(s): $grp."
